@@ -3,7 +3,7 @@ import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 
 export const metadata: Metadata = {
-  title: 'StockPilot',
+  title: 'InventoryPro',
   description: 'Warehouse & Order Management System',
 };
 

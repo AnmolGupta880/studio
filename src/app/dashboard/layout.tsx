@@ -18,7 +18,7 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
           <div className="flex items-center gap-2">
             <Box className="w-7 h-7 text-primary-foreground" />
             <h1 className="text-xl font-bold font-headline text-primary-foreground">
-              StockPilot
+              InventoryPro
             </h1>
           </div>
         </SidebarHeader>

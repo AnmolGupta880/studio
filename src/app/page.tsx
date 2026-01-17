@@ -19,7 +19,7 @@ export default function LoginPage() {
           <div className="flex justify-center items-center mb-4">
             <Box className="w-10 h-10 text-primary" />
           </div>
-          <CardTitle className="text-2xl font-headline">StockPilot</CardTitle>
+          <CardTitle className="text-2xl font-headline">InventoryPro</CardTitle>
           <CardDescription>
             Enter your credentials to access your account
           </CardDescription>
