@@ -1,3 +1,9 @@
+'use client';
+
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { MoreHorizontal } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,8 +29,35 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { orders } from '@/lib/data';
-import type { OrderStatus } from '@/lib/types';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogClose,
+} from '@/components/ui/dialog';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { orders, warehouses } from '@/lib/data';
+import type { Order, OrderStatus } from '@/lib/types';
+import { useToast } from '@/hooks/use-toast';
 
 const statusVariants: Record<
   OrderStatus,
@@ -37,7 +70,53 @@ const statusVariants: Record<
   Cancelled: 'destructive',
 };
 
+const orderFormSchema = z.object({
+  customerName: z.string().min(2, {
+    message: 'Customer name must be at least 2 characters.',
+  }),
+  customerEmail: z.string().email({
+    message: 'Please enter a valid email address.',
+  }),
+  warehouse: z.string({
+    required_error: 'Please select a warehouse.',
+  }),
+  total: z.coerce.number().min(0, {
+    message: 'Total must be a positive number.',
+  }),
+});
+
 export default function OrdersPage() {
+  const [orderList, setOrderList] = useState<Order[]>(orders);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const { toast } = useToast();
+
+  const form = useForm<z.infer<typeof orderFormSchema>>({
+    resolver: zodResolver(orderFormSchema),
+    defaultValues: {
+      customerName: '',
+      customerEmail: '',
+    },
+  });
+
+  function onSubmit(values: z.infer<typeof orderFormSchema>) {
+    const newOrder: Order = {
+      id: `ORD${String(orderList.length + 1).padStart(3, '0')}`,
+      customerName: values.customerName,
+      customerEmail: values.customerEmail,
+      date: new Date().toISOString().split('T')[0],
+      status: 'Pending',
+      warehouse: values.warehouse,
+      total: values.total,
+    };
+    setOrderList([newOrder, ...orderList]);
+    toast({
+      title: 'Order Created',
+      description: `Order ${newOrder.id} for ${newOrder.customerName} has been created.`,
+    });
+    form.reset();
+    setIsDialogOpen(false);
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -48,7 +127,108 @@ export default function OrdersPage() {
               Manage customer orders and track their status.
             </CardDescription>
           </div>
-          <Button>Create Order</Button>
+          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>Create Order</Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                <DialogTitle className="font-headline">
+                  Create New Order
+                </DialogTitle>
+                <DialogDescription>
+                  Fill out the form below to create a new order.
+                </DialogDescription>
+              </DialogHeader>
+              <Form {...form}>
+                <form
+                  onSubmit={form.handleSubmit(onSubmit)}
+                  className="space-y-4 py-4"
+                >
+                  <FormField
+                    control={form.control}
+                    name="customerName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Customer Name</FormLabel>
+                        <FormControl>
+                          <Input placeholder="John Doe" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="customerEmail"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Customer Email</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="john.doe@example.com"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="warehouse"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Warehouse</FormLabel>
+                        <Select
+                          onValueChange={field.onChange}
+                          defaultValue={field.value}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select a warehouse" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {warehouses.map((warehouse) => (
+                              <SelectItem
+                                key={warehouse.id}
+                                value={warehouse.name}
+                              >
+                                {warehouse.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="total"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Order Total</FormLabel>
+                        <FormControl>
+                          <Input type="number" placeholder="100.00" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <DialogFooter>
+                    <DialogClose asChild>
+                      <Button type="button" variant="secondary">
+                        Cancel
+                      </Button>
+                    </DialogClose>
+                    <Button type="submit">Create Order</Button>
+                  </DialogFooter>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
         </div>
       </CardHeader>
       <CardContent>
@@ -66,7 +246,7 @@ export default function OrdersPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {orders.map((order) => (
+            {orderList.map((order) => (
               <TableRow key={order.id}>
                 <TableCell className="font-medium">{order.id}</TableCell>
                 <TableCell>{order.customerName}</TableCell>
