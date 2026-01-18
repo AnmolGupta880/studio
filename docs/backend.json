@@ -1,0 +1,345 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user within the system, storing their basic information and role.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the user entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The full name of the user."
+        },
+        "email": {
+          "type": "string",
+          "description": "The email address of the user.",
+          "format": "email"
+        },
+        "role": {
+          "type": "string",
+          "description": "The role of the user within the system (e.g., admin, staff)."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "The timestamp when the user account was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "role",
+        "createdAt"
+      ]
+    },
+    "Warehouse": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Warehouse",
+      "type": "object",
+      "description": "Represents a physical warehouse location where products are stored.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the warehouse entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the warehouse."
+        },
+        "location": {
+          "type": "string",
+          "description": "The physical address or location details of the warehouse."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Reference to User who created the warehouse. (Relationship: User 1:N Warehouse)"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "The timestamp when the warehouse was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "location",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "Product": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Product",
+      "type": "object",
+      "description": "Represents a product that is stored and managed within the warehouse.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the product entity."
+        },
+        "sku": {
+          "type": "string",
+          "description": "The Stock Keeping Unit (SKU) code of the product."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the product."
+        },
+        "price": {
+          "type": "number",
+          "description": "The price of the product."
+        },
+        "category": {
+          "type": "string",
+          "description": "The category of the product."
+        },
+        "warehouseId": {
+          "type": "string",
+          "description": "Reference to Warehouse where the product is stored. (Relationship: Warehouse 1:N Product)"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "The timestamp when the product was added.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "sku",
+        "name",
+        "price",
+        "category",
+        "warehouseId",
+        "createdAt"
+      ]
+    },
+    "Inventory": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Inventory",
+      "type": "object",
+      "description": "Represents the quantity of a product stored in a specific warehouse.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the inventory entity."
+        },
+        "productId": {
+          "type": "string",
+          "description": "Reference to Product. (Relationship: Product 1:N Inventory)"
+        },
+        "warehouseId": {
+          "type": "string",
+          "description": "Reference to Warehouse. (Relationship: Warehouse 1:N Inventory)"
+        },
+        "quantity": {
+          "type": "number",
+          "description": "The quantity of the product in the warehouse."
+        },
+        "lastUpdated": {
+          "type": "string",
+          "description": "The timestamp when the inventory was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "productId",
+        "warehouseId",
+        "quantity",
+        "lastUpdated"
+      ]
+    },
+    "Order": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Order",
+      "type": "object",
+      "description": "Represents a customer order for products.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the order entity."
+        },
+        "orderNumber": {
+          "type": "string",
+          "description": "A unique number assigned to the order."
+        },
+        "warehouseId": {
+          "type": "string",
+          "description": "Reference to Warehouse assigned to this order. (Relationship: Warehouse 1:N Order)"
+        },
+        "status": {
+          "type": "string",
+          "description": "The current status of the order (e.g., Pending, Packed, Shipped, Delivered)."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "The timestamp when the order was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "orderNumber",
+        "warehouseId",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AuditLog": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "AuditLog",
+      "type": "object",
+      "description": "Represents a log of actions performed within the system for auditing purposes.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the audit log entry."
+        },
+        "action": {
+          "type": "string",
+          "description": "The action that was performed (e.g., 'Product Added', 'Order Created')."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User who performed the action. (Relationship: User 1:N AuditLog)"
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "The timestamp when the action was performed.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "userId",
+        "timestamp"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user account information.  Used for authentication and authorization. ",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/warehouses/{warehouseId}",
+        "definition": {
+          "entityName": "Warehouse",
+          "schema": {
+            "$ref": "#/backend/entities/Warehouse"
+          },
+          "description": "Stores warehouse details, including name, location, and creator.  Includes denormalized 'members' map for authorization independence.",
+          "params": [
+            {
+              "name": "warehouseId",
+              "description": "The unique identifier for the warehouse."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/warehouses/{warehouseId}/products/{productId}",
+        "definition": {
+          "entityName": "Product",
+          "schema": {
+            "$ref": "#/backend/entities/Product"
+          },
+          "description": "Stores product information, including SKU, name, price, and category. Includes denormalized 'warehouseId' for authorization independence.",
+          "params": [
+            {
+              "name": "warehouseId",
+              "description": "The unique identifier for the warehouse."
+            },
+            {
+              "name": "productId",
+              "description": "The unique identifier for the product."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/warehouses/{warehouseId}/inventory/{inventoryId}",
+        "definition": {
+          "entityName": "Inventory",
+          "schema": {
+            "$ref": "#/backend/entities/Inventory"
+          },
+          "description": "Stores inventory levels for products within warehouses. Includes denormalized 'warehouseId' and 'productId' for authorization independence.",
+          "params": [
+            {
+              "name": "warehouseId",
+              "description": "The unique identifier for the warehouse."
+            },
+            {
+              "name": "inventoryId",
+              "description": "The unique identifier for the inventory entry."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/warehouses/{warehouseId}/orders/{orderId}",
+        "definition": {
+          "entityName": "Order",
+          "schema": {
+            "$ref": "#/backend/entities/Order"
+          },
+          "description": "Stores order information, including order number, items, and status. Includes denormalized 'warehouseId' for authorization independence.",
+          "params": [
+            {
+              "name": "warehouseId",
+              "description": "The unique identifier for the warehouse."
+            },
+            {
+              "name": "orderId",
+              "description": "The unique identifier for the order."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/audit_logs/{auditLogId}",
+        "definition": {
+          "entityName": "AuditLog",
+          "schema": {
+            "$ref": "#/backend/entities/AuditLog"
+          },
+          "description": "Stores audit logs of user actions. Includes 'userId' to track which user performed the action.",
+          "params": [
+            {
+              "name": "auditLogId",
+              "description": "The unique identifier for the audit log entry."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to manage a Warehouse & Order Management System (WOMS) with a focus on security, scalability, and clear authorization. The key principle is Authorization Independence, achieved through denormalization to avoid `get()` calls in security rules and enable atomic operations.  \n\n1.  **Users:** User data is stored in a top-level `/users` collection. This segregation allows for global user management rules.\n2.  **Warehouses:** Warehouses are stored under `/warehouses/{warehouseId}`. The `createdBy` field stores the user ID of the creator, but for authorization independence, the `members` field could be added to the warehouse documents, with the `userId` as the key and the role as the value.  This allows for collaborative warehouse management.\n3.  **Products:** Products are stored under `/warehouses/{warehouseId}/products/{productId}`.  For authorization independence, the `warehouseId` is denormalized into each product document. This enables direct querying of products within a specific warehouse and simplifies security rules without needing to traverse up to the parent warehouse document.\n4.  **Inventory:** Inventory data is stored under `/warehouses/{warehouseId}/inventory/{inventoryId}`. To ensure authorization independence, the `warehouseId` and `productId` are stored within each document, allowing rules to validate access based on the document's contents and the user's access to the warehouse.\n5.  **Orders:** Orders are stored under `/warehouses/{warehouseId}/orders/{orderId}`. For authorization independence, the `warehouseId` is included in each order document. This allows direct queries for orders within a warehouse and simplifies security rules.\n6.  **Audit Logs:** Audit logs are stored under `/audit_logs/{auditLogId}`.  While audit logs are typically system-level, associating them with a user performing the action is essential. Storing `userId` and a timestamp within each log entry provides context without requiring complex lookups.\n\nThis structure supports QAPs (Rules are not Filters) by ensuring that list operations can be secured using the denormalized authorization data.  For example, listing products under a warehouse only requires checking if the user has access to that warehouse, based on the warehouse's `members` map."
+  }
+}
