@@ -1,217 +1,82 @@
-/**
- * Core Philosophy:
- * This ruleset enforces a collaborative, role-based security model centered around 'Warehouses'.
- * Global 'admin' users have overarching permissions, while 'staff' users can only access data
- * within warehouses they are explicitly members of. Access to nested data like products,
- * inventory, and orders is inherited from membership in the parent warehouse.
- *
- * Data Structure:
- * The data is structured hierarchically. Top-level collections for `users`, `warehouses`, and
- * `audit_logs` provide global entry points. Core operational data (`products`, `inventory`, `orders`)
- * is logically nested within the `/warehouses/{warehouseId}` path to which it belongs. This
- * structure aligns with the security model, making warehouse-centric rules intuitive.
- *
- * Key Security Decisions:
- * - Warehouse Membership is Key: All access to products, inventory, and orders is determined by a
- *   user's role in the `members` map of the parent warehouse document.
- * - Global Admins: A global 'admin' role, defined in the user's document in the `/users` collection,
- *   grants privileged access for system management tasks like creating other users and viewing all data.
- * - User Data Privacy: Users can only view and edit their own user document. Listing all users is
- *   restricted to global admins.
- * - Audit Logs are Immutable: Audit logs can be created by any authenticated user but cannot be
- *   read (except by admins), updated, or deleted, ensuring a secure, tamper-proof trail of actions.
- * - Denormalization for Authorization: Warehouse documents are expected to contain a `members` map
- *   (e.g., `{ members: { 'user_uid_1': 'admin', 'user_uid_2': 'staff' } }`). This denormalization
- *   is critical for performant and secure access checks on the warehouse and all its subcollections,
- *   avoiding complex and slow cross-collection queries in rules.
- *
- * Structural Segregation:
- * The separation of top-level collections like `/users` and `/warehouses` from the nested operational
- * data within each warehouse provides a clean and secure boundary. This ensures that rules for
- * user management do not conflict with rules for warehouse operations.
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --------------------------------
     // Helper Functions
-    // --------------------------------
-
-    /**
-     * Checks if a user is authenticated.
-     */
     function isSignedIn() {
       return request.auth != null;
     }
 
-    /**
-     * Checks if the requesting user's UID matches the provided userId.
-     * This is the foundation of the user-ownership model.
-     */
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    /**
-     * Checks if the document being operated on already exists.
-     * Crucial for protecting against writes on non-existent paths.
-     */
-    function isExistingDoc() {
-      return resource != null;
-    }
-
-    /**
-     * Checks if the requesting user has the global 'admin' role.
-     * Requires a 'get' call to the user's own profile document.
-     */
     function isGlobalAdmin() {
       return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
-    /**
-     * Checks if the requesting user is a member of the specified warehouse.
-     * This relies on a denormalized 'members' map on the warehouse document.
-     */
     function isWarehouseMember(warehouseId) {
       let warehouseDoc = get(/databases/$(database)/documents/warehouses/$(warehouseId));
-      return isSignedIn() && warehouseDoc.data.members[request.auth.uid] != null;
+      return isSignedIn() && (
+        isGlobalAdmin() ||
+        warehouseDoc.data.members[request.auth.uid] != null
+      );
     }
     
-    /**
-     * Checks if a user is an 'admin' within a specific warehouse's members map.
-     * This grants permissions to manage the warehouse's members list.
-     */
     function isWarehouseAdmin(warehouseId) {
-      let warehouseDoc = get(/databases/$(database)/documents/warehouses/$(warehouseId));
-      return isSignedIn() && warehouseDoc.data.members[request.auth.uid] == 'admin';
+       let warehouseDoc = get(/databases/$(database)/documents/warehouses/$(warehouseId));
+       return isSignedIn() && (
+        isGlobalAdmin() ||
+        warehouseDoc.data.members[request.auth.uid] == 'admin'
+      );
+    }
+    
+    function isCreatingOwnDoc(data) {
+        return data.userId == request.auth.uid;
+    }
+    
+    function incomingData() {
+      return request.resource.data;
     }
 
-    /**
-     * Validates that the incoming document's 'createdBy' field matches the authenticated user.
-     * Ensures the creator relationship is correctly established on create.
-     */
-    function isCreator() {
-      return request.resource.data.createdBy == request.auth.uid;
-    }
-
-    /**
-     * Ensures that the 'createdBy' field cannot be changed after creation.
-     */
-    function isCreatorImmutable() {
-      return request.resource.data.createdBy == resource.data.createdBy;
-    }
-
-    /**
-     * Ensures the 'warehouseId' field in a subcollection document matches the parent path.
-     * Critical for maintaining relational integrity on document creation.
-     */
-    function hasCorrectWarehouseId(warehouseId) {
-      return request.resource.data.warehouseId == warehouseId;
-    }
-
-    /**
-     * Ensures the 'warehouseId' field cannot be changed after creation.
-     */
-    function isWarehouseIdImmutable() {
-      return request.resource.data.warehouseId == resource.data.warehouseId;
-    }
-
-    /**
-     * Ensures a user can only create an audit log for their own actions.
-     */
-    function isSelfAuditLog() {
-      return request.resource.data.userId == request.auth.uid;
-    }
-
-
-    /**
-     * @description Rules for the `users` collection.
-     * @path /users/{userId}
-     * @allow (create) An anonymous user can create their own user document upon sign-up.
-     * @allow (get, update) An authenticated user can get or update their own user document.
-     * @deny (list, delete) A non-admin user cannot list all users or delete other user accounts.
-     * @principle Restricts access to a user's own data tree and grants full access to global admins.
-     */
+    // User profiles
     match /users/{userId} {
-      allow get: if isOwner(userId) || isGlobalAdmin();
+      allow read: if isOwner(userId) || isGlobalAdmin();
       allow list: if isGlobalAdmin();
-      allow create: if isOwner(userId);
+      allow create: if isOwner(userId); // Allows users to create their own profile on signup
       allow update: if isOwner(userId) || isGlobalAdmin();
-      allow delete: if isGlobalAdmin() && isExistingDoc();
+      allow delete: if isGlobalAdmin();
     }
 
-    /**
-     * @description Rules for the `warehouses` collection.
-     * @path /warehouses/{warehouseId}
-     * @allow (read) Any member of the warehouse can read its details.
-     * @allow (update) A user who is a warehouse 'admin' or a global 'admin' can update the warehouse.
-     * @deny (delete) A user who is not a global 'admin' cannot delete a warehouse.
-     * @principle Enforces collaborative access based on a denormalized `members` map on the document.
-     */
+    // Warehouses
     match /warehouses/{warehouseId} {
-      allow get: if isWarehouseMember(warehouseId) || isGlobalAdmin();
-      allow list: if isSignedIn();
-      allow create: if isSignedIn() && isCreator();
-      allow update: if (isWarehouseAdmin(warehouseId) || isGlobalAdmin()) && isExistingDoc() && isCreatorImmutable();
-      allow delete: if isGlobalAdmin() && isExistingDoc();
-    }
+      allow read: if isWarehouseMember(warehouseId);
+      allow list: if isSignedIn(); // Any authenticated user can see the list of warehouses
+      allow create: if isSignedIn() && incomingData().createdBy == request.auth.uid;
+      allow update: if isWarehouseAdmin(warehouseId);
+      allow delete: if isGlobalAdmin();
 
-    /**
-     * @description Rules for the `products` subcollection within a warehouse.
-     * @path /warehouses/{warehouseId}/products/{productId}
-     * @allow (read, write) Any member of the parent warehouse can manage products within it.
-     * @deny (read, write) A user who is not a member of the parent warehouse cannot access its products.
-     * @principle Inherits permissions from the parent resource (`warehouse`) by checking its `members` map.
-     */
-    match /warehouses/{warehouseId}/products/{productId} {
-      allow get, list: if isWarehouseMember(warehouseId) || isGlobalAdmin();
-      allow create: if (isWarehouseMember(warehouseId) || isGlobalAdmin()) && hasCorrectWarehouseId(warehouseId);
-      allow update: if (isWarehouseMember(warehouseId) || isGlobalAdmin()) && isExistingDoc() && isWarehouseIdImmutable();
-      allow delete: if (isWarehouseMember(warehouseId) || isGlobalAdmin()) && isExistingDoc();
+      // Products subcollection
+      match /products/{productId} {
+        allow read, write: if isWarehouseMember(warehouseId);
+      }
+      
+      // Inventory subcollection
+      match /inventory/{inventoryId} {
+         allow read, write: if isWarehouseMember(warehouseId);
+      }
+
+      // Orders subcollection
+      match /orders/{orderId} {
+         allow read, write: if isWarehouseMember(warehouseId);
+      }
     }
     
-    /**
-     * @description Rules for the `inventory` subcollection within a warehouse.
-     * @path /warehouses/{warehouseId}/inventory/{inventoryId}
-     * @allow (read, write) Any member of the parent warehouse can manage inventory within it.
-     * @deny (read, write) A user who is not a member of the parent warehouse cannot access its inventory.
-     * @principle Inherits permissions from the parent resource (`warehouse`) by checking its `members` map.
-     */
-    match /warehouses/{warehouseId}/inventory/{inventoryId} {
-      allow get, list: if isWarehouseMember(warehouseId) || isGlobalAdmin();
-      allow create: if (isWarehouseMember(warehouseId) || isGlobalAdmin()) && hasCorrectWarehouseId(warehouseId);
-      allow update: if (isWarehouseMember(warehouseId) || isGlobalAdmin()) && isExistingDoc() && isWarehouseIdImmutable();
-      allow delete: if (isWarehouseMember(warehouseId) || isGlobalAdmin()) && isExistingDoc();
-    }
-
-    /**
-     * @description Rules for the `orders` subcollection within a warehouse.
-     * @path /warehouses/{warehouseId}/orders/{orderId}
-     * @allow (read, write) Any member of the parent warehouse can manage orders within it.
-     * @deny (read, write) A user who is not a member of the parent warehouse cannot access its orders.
-     * @principle Inherits permissions from the parent resource (`warehouse`) by checking its `members` map.
-     */
-    match /warehouses/{warehouseId}/orders/{orderId} {
-      allow get, list: if isWarehouseMember(warehouseId) || isGlobalAdmin();
-      allow create: if (isWarehouseMember(warehouseId) || isGlobalAdmin()) && hasCorrectWarehouseId(warehouseId);
-      allow update: if (isWarehouseMember(warehouseId) || isGlobalAdmin()) && isExistingDoc() && isWarehouseIdImmutable();
-      allow delete: if (isWarehouseMember(warehouseId) || isGlobalAdmin()) && isExistingDoc();
-    }
-    
-    /**
-     * @description Rules for the `audit_logs` collection.
-     * @path /audit_logs/{auditLogId}
-     * @allow (create) Any authenticated user can create an audit log for their own actions.
-     * @allow (read) Only global admins can read audit logs.
-     * @deny (update, delete) No one can update or delete audit logs to ensure immutability.
-     * @principle Enforces a write-once, admin-read-only pattern for system integrity.
-     */
+    // Audit Logs
     match /audit_logs/{auditLogId} {
-      allow get, list: if isGlobalAdmin();
-      allow create: if isSignedIn() && isSelfAuditLog();
-      allow update: if false;
-      allow delete: if false;
+      allow read, list: if isGlobalAdmin();
+      allow create: if isSignedIn() && isCreatingOwnDoc(incomingData());
+      allow update, delete: if false; // Immutable logs
     }
   }
 }

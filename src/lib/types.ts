@@ -1,3 +1,42 @@
+import { Timestamp } from 'firebase/firestore';
+
+export type UserRole = 'admin' | 'staff';
+
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  createdAt: Timestamp;
+};
+
+export type Warehouse = {
+  id: string;
+  name: string;
+  location: string;
+  createdBy: string;
+  createdAt: Timestamp;
+  members: { [key: string]: UserRole };
+};
+
+export type Product = {
+  id: string;
+  name: string;
+  sku: string;
+  price: number;
+  category: string;
+  warehouseId: string;
+  createdAt: Timestamp;
+};
+
+export type Inventory = {
+  id: string;
+  productId: string;
+  warehouseId: string;
+  quantity: number;
+  lastUpdated: Timestamp;
+};
+
 export type OrderStatus =
   | 'Pending'
   | 'Packed'
@@ -5,32 +44,26 @@ export type OrderStatus =
   | 'Delivered'
   | 'Cancelled';
 
+export type OrderItem = {
+  productId: string;
+  name: string;
+  quantity: number;
+  price: number;
+};
+
 export type Order = {
   id: string;
-  customerName: string;
-  customerEmail: string;
-  date: string;
+  orderNumber: string;
+  items: OrderItem[];
+  warehouseId: string;
   status: OrderStatus;
-  warehouse: string;
-  total: number;
+  createdAt: Timestamp;
 };
 
-export type Product = {
+export type AuditLog = {
   id: string;
-  name: string;
-  sku: string;
-  category: string;
-  price: number;
-  stock: number;
-  warehouse: string;
-  imageUrl: string;
-  imageHint: string;
-};
-
-export type Warehouse = {
-  id: string;
-  name: string;
-  location: string;
-  capacity: number;
-  stockCount: number;
+  action: string;
+  userId: string;
+  timestamp: Timestamp;
+  details?: Record<string, any>;
 };

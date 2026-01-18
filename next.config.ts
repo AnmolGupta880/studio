@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: 'https',
-        hostname: 'picsum.photos',
+        hostname: 'avatar.vercel.sh',
         port: '',
         pathname: '/**',
       },
