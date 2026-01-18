@@ -18,7 +18,6 @@ import {
   collection,
   doc,
   serverTimestamp,
-  writeBatch,
 } from 'firebase/firestore';
 import type { Warehouse, User as UserType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -55,6 +54,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
+  AlertDialogFooter,
 } from '@/components/ui/alert-dialog';
 import {
   Form,
@@ -66,8 +66,9 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, PlusCircle, Edit, Trash2, Users, UserPlus } from 'lucide-react';
+import { Loader2, PlusCircle, Edit, Trash2, Users, Eye } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import Link from 'next/link';
 
 const warehouseFormSchema = z.object({
   name: z.string().min(3, { message: 'Warehouse name must be at least 3 characters.' }),
@@ -149,8 +150,10 @@ export default function WarehousesPage() {
 
   const handleDeleteWarehouse = async (warehouseId: string) => {
     try {
+      // In a real app, deleting subcollections should be handled by a Cloud Function for safety and completeness.
+      // Here, we just delete the warehouse doc for simplicity.
       await deleteDocumentNonBlocking(doc(firestore, 'warehouses', warehouseId));
-      toast({ title: 'Warehouse Deleted', description: 'The warehouse has been deleted.' });
+      toast({ title: 'Warehouse Deleted', description: 'The warehouse has been deleted. Associated data may remain.' });
     } catch (error) {
       console.error('Error deleting warehouse:', error);
       toast({
@@ -169,8 +172,7 @@ export default function WarehousesPage() {
     
     // This is a simplified version. In a real app, you'd use a Cloud Function
     // to look up the user by email to get their UID securely.
-    // For this project, we'll assume the admin knows the UID.
-    toast({ variant: "destructive", title: "Not Implemented", description: "Please add members via UID in a real app." });
+    toast({ variant: "destructive", title: "Not Implemented", description: "Adding members by email requires a backend function." });
 
   };
 
@@ -279,6 +281,11 @@ export default function WarehousesPage() {
                   <TableCell>{warehouse.location}</TableCell>
                   <TableCell>{Object.keys(warehouse.members || {}).length}</TableCell>
                   <TableCell className="text-right">
+                      <Button asChild variant="ghost" size="icon" title="View Details">
+                        <Link href={`/dashboard/warehouses/${warehouse.id}`}>
+                            <Eye className="h-4 w-4" />
+                        </Link>
+                      </Button>
                       {isWarehouseAdmin(warehouse) && (
                         <>
                           <Button variant="ghost" size="icon" onClick={() => openMembersDialog(warehouse)} title="Manage Members">
@@ -300,7 +307,7 @@ export default function WarehousesPage() {
                             <AlertDialogHeader>
                               <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                               <AlertDialogDescription>
-                                This action cannot be undone. This will permanently delete the warehouse and all its associated products and orders.
+                                This action cannot be undone. This will permanently delete the warehouse. Deleting associated products and orders must be handled separately.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
