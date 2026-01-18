@@ -9,9 +9,7 @@ import {
   useUser,
   useCollection,
   useMemoFirebase,
-  addDocumentNonBlocking,
   updateDocumentNonBlocking,
-  deleteDocumentNonBlocking,
 } from '@/firebase';
 import {
   collection,
@@ -20,6 +18,7 @@ import {
   doc,
   serverTimestamp,
   writeBatch,
+  getDocs,
 } from 'firebase/firestore';
 import type { Warehouse, Product, User as UserType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -199,17 +198,30 @@ export default function ProductsPage() {
         );
         toast({ title: 'Product Updated', description: `${values.name} has been updated.` });
       } else {
-        // Create new product
-        const newProduct = {
+        // Create new product and its inventory record atomically
+        const batch = writeBatch(firestore);
+        
+        const productsCollectionRef = collection(firestore, 'warehouses', selectedWarehouseId, 'products');
+        const newProductRef = doc(productsCollectionRef);
+
+        batch.set(newProductRef, {
           ...values,
           warehouseId: selectedWarehouseId,
           createdAt: serverTimestamp(),
-        };
-        await addDocumentNonBlocking(
-          collection(firestore, 'warehouses', selectedWarehouseId, 'products'),
-          newProduct
-        );
-        toast({ title: 'Product Added', description: `${values.name} has been added.` });
+        });
+
+        const inventoryCollectionRef = collection(firestore, 'warehouses', selectedWarehouseId, 'inventory');
+        const newInventoryRef = doc(inventoryCollectionRef); // Create a new doc with a random ID
+        batch.set(newInventoryRef, {
+            productId: newProductRef.id,
+            warehouseId: selectedWarehouseId,
+            quantity: 100, // Default starting quantity
+            lastUpdated: serverTimestamp(),
+        });
+
+        await batch.commit();
+        
+        toast({ title: 'Product Added', description: `${values.name} has been added with an initial stock of 100.` });
       }
       setFormOpen(false);
     } catch (error) {
@@ -225,10 +237,27 @@ export default function ProductsPage() {
   const handleDeleteProduct = async (productId: string) => {
     if (!selectedWarehouseId) return;
     try {
-      await deleteDocumentNonBlocking(
-        doc(firestore, 'warehouses', selectedWarehouseId, 'products', productId)
+      const batch = writeBatch(firestore);
+
+      // 1. Delete the product document
+      const productRef = doc(firestore, 'warehouses', selectedWarehouseId, 'products', productId);
+      batch.delete(productRef);
+      
+      // 2. Find and delete the corresponding inventory document
+      const inventoryQuery = query(
+        collection(firestore, 'warehouses', selectedWarehouseId, 'inventory'),
+        where('productId', '==', productId)
       );
-      toast({ title: 'Product Deleted', description: 'The product has been deleted.' });
+      const inventorySnapshot = await getDocs(inventoryQuery);
+      if (!inventorySnapshot.empty) {
+        inventorySnapshot.docs.forEach(inventoryDoc => {
+          batch.delete(inventoryDoc.ref);
+        });
+      }
+
+      await batch.commit();
+
+      toast({ title: 'Product Deleted', description: 'The product and its inventory record have been deleted.' });
     } catch (error) {
       console.error('Error deleting product:', error);
       toast({
@@ -254,6 +283,8 @@ export default function ProductsPage() {
     try {
       const batch = writeBatch(firestore);
       const productsCollectionRef = collection(firestore, 'warehouses', selectedWarehouseId, 'products');
+      const inventoryCollectionRef = collection(firestore, 'warehouses', selectedWarehouseId, 'inventory');
+
 
       sampleProducts.forEach(product => {
         const newProductRef = doc(productsCollectionRef);
@@ -262,13 +293,23 @@ export default function ProductsPage() {
           warehouseId: selectedWarehouseId,
           createdAt: serverTimestamp(),
         });
+
+        // Also create an inventory document for the new product
+        const newInventoryRef = doc(inventoryCollectionRef);
+        batch.set(newInventoryRef, {
+            productId: newProductRef.id,
+            warehouseId: selectedWarehouseId,
+            quantity: Math.floor(Math.random() * 200) + 50, // Random stock between 50 and 250
+            lastUpdated: serverTimestamp(),
+        });
+
       });
 
       await batch.commit();
 
       toast({
         title: 'Success!',
-        description: `${sampleProducts.length} sample products have been added.`,
+        description: `${sampleProducts.length} sample products have been added with initial inventory.`,
       });
     } catch (error) {
       console.error('Error seeding products:', error);
@@ -355,7 +396,7 @@ export default function ProductsPage() {
                           <AlertDialogHeader>
                             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                             <AlertDialogDescription>
-                              This will permanently delete the product.
+                              This will permanently delete the product and its inventory record.
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
