@@ -42,7 +42,7 @@ service cloud.firestore {
     // User profiles
     match /users/{userId} {
       allow read: if isOwner(userId) || isGlobalAdmin();
-      allow list: if isGlobalAdmin();
+      allow list: if isSignedIn(); // Any authenticated user can see user list to resolve names
       allow create: if isOwner(userId); // Allows users to create their own profile on signup
       allow update: if isOwner(userId) || isGlobalAdmin();
       allow delete: if isGlobalAdmin();
