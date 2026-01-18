@@ -19,6 +19,7 @@ import {
   where,
   doc,
   serverTimestamp,
+  writeBatch,
 } from 'firebase/firestore';
 import type { Warehouse, Product, User as UserType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -54,6 +55,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
+  AlertDialogFooter,
 } from '@/components/ui/alert-dialog';
 import {
   Select,
@@ -82,6 +84,57 @@ const productFormSchema = z.object({
   category: z.string().min(2, { message: 'Category must be at least 2 characters.' }),
 });
 
+const sampleProducts = [
+  // Electronics
+  { name: 'Laptop Pro 15"', sku: 'LP15-2023', price: 1299.99, category: 'Electronics' },
+  { name: 'Wireless Mouse', sku: 'WM-101', price: 25.5, category: 'Electronics' },
+  { name: 'Mechanical Keyboard', sku: 'MK-200', price: 89.99, category: 'Electronics' },
+  { name: '4K Monitor 27"', sku: '4KM-27', price: 349.99, category: 'Electronics' },
+  { name: 'USB-C Hub', sku: 'USBC-HUB-8', price: 45.0, category: 'Electronics' },
+  { name: 'Webcam 1080p', sku: 'WC-1080P', price: 59.99, category: 'Electronics' },
+  // Office Supplies
+  { name: 'A4 Printer Paper (500 Sheets)', sku: 'A4P-500', price: 9.99, category: 'Office Supplies' },
+  { name: 'Gel Pens (12-pack)', sku: 'GP-12', price: 12.0, category: 'Office Supplies' },
+  { name: 'Sticky Notes (6-pack)', sku: 'SN-6', price: 5.99, category: 'Office Supplies' },
+  { name: 'Executive Leather Notebook', sku: 'ELN-01', price: 19.99, category: 'Office Supplies' },
+  { name: 'Desk Organizer', sku: 'DO-BLACK', price: 22.75, category: 'Office Supplies' },
+  { name: 'Whiteboard (3x2 ft)', sku: 'WB-3X2', price: 45.5, category: 'Office Supplies' },
+  // Home Goods
+  { name: 'Aromatherapy Diffuser', sku: 'AD-WOOD', price: 39.95, category: 'Home Goods' },
+  { name: 'Plush Velvet Cushion', sku: 'PVC-GREY', price: 29.99, category: 'Home Goods' },
+  { name: 'Stainless Steel Water Bottle', sku: 'SSWB-750', price: 18.5, category: 'Home Goods' },
+  { name: 'Bamboo Cutting Board Set', sku: 'BCBS-3', price: 24.99, category: 'Home Goods' },
+  { name: 'Organic Cotton Bath Towel', sku: 'OCBT-WHT', price: 35.0, category: 'Home Goods' },
+  // Apparel
+  { name: "Men's Classic T-Shirt", sku: 'MCT-BLK-L', price: 15.0, category: 'Apparel' },
+  { name: "Women's Yoga Pants", sku: 'WYP-BLK-M', price: 49.99, category: 'Apparel' },
+  { name: 'Unisex Hoodie', sku: 'UH-GRY-M', price: 55.0, category: 'Apparel' },
+  { name: 'Running Shoes', sku: 'RS-N-42', price: 120.0, category: 'Apparel' },
+  { name: 'Leather Belt', sku: 'LB-BRN-34', price: 40.0, category: 'Apparel' },
+  // Books
+  { name: 'The Silent Patient', sku: 'BOOK-9781250301697', price: 14.99, category: 'Books' },
+  { name: 'Atomic Habits', sku: 'BOOK-9780735211292', price: 16.5, category: 'Books' },
+  // Health & Beauty
+  { name: 'Vitamin C Serum', sku: 'VCS-30ML', price: 21.99, category: 'Health & Beauty' },
+  { name: 'Electric Toothbrush', sku: 'ETB-PRO2', price: 79.99, category: 'Health & Beauty' },
+  { name: 'Sunscreen SPF 50', sku: 'SUN-50-100ML', price: 15.99, category: 'Health & Beauty' },
+  // Toys & Games
+  { name: 'Wooden Block Set (100 pcs)', sku: 'WBS-100', price: 30.0, category: 'Toys & Games' },
+  { name: 'Jigsaw Puzzle (1000 pcs)', sku: 'JP-1000-LAND', price: 20.0, category: 'Toys & Games' },
+  { name: 'Board Game - Settlers of Catan', sku: 'BG-SOC', price: 49.0, category: 'Toys & Games' },
+  // Groceries
+  { name: 'Organic Arabica Coffee Beans (1kg)', sku: 'OACB-1KG', price: 25.0, category: 'Groceries' },
+  { name: 'Extra Virgin Olive Oil (500ml)', sku: 'EVOO-500', price: 12.99, category: 'Groceries' },
+  // Automotive
+  { name: 'Tire Pressure Gauge', sku: 'TPG-05', price: 9.99, category: 'Automotive' },
+  { name: 'Car Wash Kit', sku: 'CWK-DLX', price: 29.99, category: 'Automotive' },
+  // Sports & Outdoors
+  { name: 'Yoga Mat', sku: 'YM-PURPLE', price: 25.0, category: 'Sports & Outdoors' },
+  { name: 'Camping Tent (2-Person)', sku: 'CT-2P', price: 89.99, category: 'Sports & Outdoors' },
+  { name: 'Insulated Cooler Bag', sku: 'ICB-24L', price: 34.5, category: 'Sports & Outdoors' },
+  { name: 'Adjustable Dumbbells Set', sku: 'ADS-552', price: 399.0, category: 'Sports & Outdoors' },
+];
+
 export default function ProductsPage() {
   const { user: authUser } = useUser();
   const firestore = useFirestore();
@@ -90,6 +143,7 @@ export default function ProductsPage() {
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string | null>(null);
   const [isFormOpen, setFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [isSeeding, setIsSeeding] = useState(false);
 
   const userWarehousesQuery = useMemoFirebase(
     () =>
@@ -184,6 +238,49 @@ export default function ProductsPage() {
       });
     }
   };
+
+  const handleSeedProducts = async () => {
+    if (!selectedWarehouseId || !firestore) {
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Please select a warehouse first.',
+      });
+      return;
+    }
+
+    setIsSeeding(true);
+
+    try {
+      const batch = writeBatch(firestore);
+      const productsCollectionRef = collection(firestore, 'warehouses', selectedWarehouseId, 'products');
+
+      sampleProducts.forEach(product => {
+        const newProductRef = doc(productsCollectionRef);
+        batch.set(newProductRef, {
+          ...product,
+          warehouseId: selectedWarehouseId,
+          createdAt: serverTimestamp(),
+        });
+      });
+
+      await batch.commit();
+
+      toast({
+        title: 'Success!',
+        description: `${sampleProducts.length} sample products have been added.`,
+      });
+    } catch (error) {
+      console.error('Error seeding products:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Error Seeding Products',
+        description: 'Could not add sample products. Check console for details.',
+      });
+    } finally {
+      setIsSeeding(false);
+    }
+  };
   
   const isLoading = isLoadingWarehouses || (selectedWarehouseId && isLoadingProducts);
 
@@ -263,9 +360,7 @@ export default function ProductsPage() {
                           </AlertDialogHeader>
                           <AlertDialogFooter>
                             <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => handleDeleteProduct(product.id)}>
-                              Delete
-                            </AlertDialogAction>
+                            <AlertDialogAction onClick={() => handleDeleteProduct(product.id)}>Delete</AlertDialogAction>
                           </AlertDialogFooter>
                         </AlertDialogContent>
                       </AlertDialog>
@@ -275,7 +370,21 @@ export default function ProductsPage() {
               ) : (
                 <TableRow>
                   <TableCell colSpan={5} className="h-24 text-center">
-                    {selectedWarehouseId ? "No products found in this warehouse." : "Please select a warehouse."}
+                    {!selectedWarehouseId ? (
+                      'Please select a warehouse.'
+                    ) : (
+                      <div className="flex flex-col items-center gap-4">
+                        <span>No products found in this warehouse.</span>
+                        <Button onClick={handleSeedProducts} disabled={isSeeding}>
+                          {isSeeding ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          ) : (
+                            <PlusCircle className="mr-2" />
+                          )}
+                          Seed Sample Products
+                        </Button>
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
               )}
