@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -90,6 +90,14 @@ export default function WarehousesPage() {
 
   const warehousesQuery = useMemoFirebase(() => collection(firestore, 'warehouses'), [firestore]);
   const { data: warehouses, isLoading: isLoadingWarehouses } = useCollection<Warehouse>(warehousesQuery);
+  
+  const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
+  const { data: allUsers, isLoading: isLoadingUsers } = useCollection<UserType>(usersQuery);
+
+  const userMap = useMemo(() => {
+    if (!allUsers) return new Map<string, string>();
+    return new Map(allUsers.map(user => [user.id, user.name || user.email]));
+  }, [allUsers]);
 
   const [isCreateDialogOpen, setCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setEditDialogOpen] = useState(false);
@@ -192,7 +200,7 @@ export default function WarehousesPage() {
     return userProfile?.role === 'admin' || (authUser && warehouse.members && warehouse.members[authUser.uid] === 'admin');
   }
 
-  const isLoading = isUserLoading || isLoadingWarehouses;
+  const isLoading = isUserLoading || isLoadingWarehouses || isLoadingUsers;
 
   return (
     <Card>
@@ -390,7 +398,7 @@ export default function WarehousesPage() {
                     <div className="space-y-2">
                         {selectedWarehouse && Object.entries(selectedWarehouse.members).map(([uid, role]) => (
                             <div key={uid} className="flex items-center justify-between text-sm p-2 rounded-md bg-muted">
-                                <span>{uid.slice(0, 15)}...</span>
+                                <span>{userMap.get(uid) || `${uid.slice(0, 15)}...`}</span>
                                 <span className="text-muted-foreground">{role}</span>
                             </div>
                         ))}
