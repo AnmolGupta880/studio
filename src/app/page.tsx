@@ -21,7 +21,7 @@ import { Box, Loader2 } from 'lucide-react';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { initiateEmailSignIn } from '@/firebase/non-blocking-login';
+import { signInWithEmail } from '@/firebase';
 import { useAuth } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
@@ -56,20 +56,19 @@ export default function LoginPage() {
     },
   });
 
-  const onSubmit = (values: z.infer<typeof loginFormSchema>) => {
+  const onSubmit = async (values: z.infer<typeof loginFormSchema>) => {
     setIsLoading(true);
-    initiateEmailSignIn(auth, values.email, values.password);
-    // The onAuthStateChanged listener will handle redirect
-    // We can add a timeout for error handling
-    setTimeout(() => {
-      if (auth.currentUser) return;
+    try {
+      await signInWithEmail(auth, values.email, values.password);
+      // onAuthStateChanged will handle the redirect on success
+    } catch (error) {
       setIsLoading(false);
       toast({
         variant: 'destructive',
         title: 'Login Failed',
         description: 'Please check your email and password and try again.',
       });
-    }, 5000); // 5 second timeout for login
+    }
   };
 
   return (

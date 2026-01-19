@@ -19,7 +19,7 @@ import {
   doc,
   serverTimestamp,
 } from 'firebase/firestore';
-import type { Warehouse, User as UserType } from '@/lib/types';
+import type { Warehouse, User as UserType, UserRole } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -57,6 +57,13 @@ import {
   AlertDialogFooter,
 } from '@/components/ui/alert-dialog';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   Form,
   FormControl,
   FormField,
@@ -74,11 +81,6 @@ const warehouseFormSchema = z.object({
   name: z.string().min(3, { message: 'Warehouse name must be at least 3 characters.' }),
   location: z.string().min(3, { message: 'Location must be at least 3 characters.' }),
 });
-
-const addMemberFormSchema = z.object({
-  email: z.string().email(),
-});
-
 
 export default function WarehousesPage() {
   const { user: authUser } = useUser();
@@ -103,13 +105,11 @@ export default function WarehousesPage() {
   const [isEditDialogOpen, setEditDialogOpen] = useState(false);
   const [isMembersDialogOpen, setMembersDialogOpen] = useState(false);
   const [selectedWarehouse, setSelectedWarehouse] = useState<Warehouse | null>(null);
+  const [selectedMemberId, setSelectedMemberId] = useState('');
+  const [selectedRole, setSelectedRole] = useState<UserRole>('staff');
 
   const form = useForm<z.infer<typeof warehouseFormSchema>>({
     resolver: zodResolver(warehouseFormSchema),
-  });
-
-  const memberForm = useForm<z.infer<typeof addMemberFormSchema>>({
-    resolver: zodResolver(addMemberFormSchema),
   });
 
   const handleCreateWarehouse = async (values: z.infer<typeof warehouseFormSchema>) => {
@@ -172,18 +172,53 @@ export default function WarehousesPage() {
     }
   };
   
-  const handleAddMember = async (values: z.infer<typeof addMemberFormSchema>) => {
-    if (!selectedWarehouse || userProfile?.role !== 'admin') {
-        toast({ variant: "destructive", title: "Permission Denied", description: "Only global admins can add members." });
+  const handleAddMember = async () => {
+    if (!selectedWarehouse || !selectedMemberId || !isWarehouseAdmin(selectedWarehouse)) {
+        toast({ variant: 'destructive', title: 'Error', description: 'Please select a user and have admin rights.' });
         return;
     }
-    
-    // This is a simplified version. In a real app, you'd use a Cloud Function
-    // to look up the user by email to get their UID securely.
-    toast({ variant: "destructive", title: "Not Implemented", description: "Adding members by email requires a backend function." });
 
+    const newMembers = {
+        ...selectedWarehouse.members,
+        [selectedMemberId]: selectedRole,
+    };
+
+    try {
+        await updateDocumentNonBlocking(doc(firestore, 'warehouses', selectedWarehouse.id), { members: newMembers });
+        toast({ title: 'Member Added', description: 'The user has been added to the warehouse.' });
+        setSelectedMemberId(''); // Reset selection
+    } catch (error) {
+        console.error('Error adding member:', error);
+        toast({ variant: 'destructive', title: 'Error', description: 'Could not add member.' });
+    }
   };
 
+  const handleRemoveMember = async (memberId: string) => {
+    if (!selectedWarehouse || !authUser) return;
+    
+    // Prevent removing yourself if you are the only admin
+    const admins = Object.entries(selectedWarehouse.members).filter(([, role]) => role === 'admin');
+    if (admins.length === 1 && admins[0][0] === memberId && memberId === authUser.uid) {
+        toast({ variant: "destructive", title: "Action Forbidden", description: "Cannot remove the last admin from a warehouse." });
+        return;
+    }
+
+    const newMembers = { ...selectedWarehouse.members };
+    delete newMembers[memberId];
+
+    try {
+        await updateDocumentNonBlocking(doc(firestore, 'warehouses', selectedWarehouse.id), { members: newMembers });
+        toast({ title: 'Member Removed' });
+    } catch (error) {
+         console.error('Error removing member:', error);
+        toast({ variant: 'destructive', title: 'Error removing member' });
+    }
+  };
+
+  const usersToAdd = useMemo(() => {
+    if (!allUsers || !selectedWarehouse) return [];
+    return allUsers.filter(user => !selectedWarehouse.members.hasOwnProperty(user.id));
+  }, [allUsers, selectedWarehouse]);
 
   const openEditDialog = (warehouse: Warehouse) => {
     setSelectedWarehouse(warehouse);
@@ -197,7 +232,8 @@ export default function WarehousesPage() {
   };
   
   const isWarehouseAdmin = (warehouse: Warehouse) => {
-    return userProfile?.role === 'admin' || (authUser && warehouse.members && warehouse.members[authUser.uid] === 'admin');
+    if (!authUser || !warehouse?.members) return false;
+    return userProfile?.role === 'admin' || warehouse.members[authUser.uid] === 'admin';
   }
 
   const isLoading = isUserLoading || isLoadingWarehouses || isLoadingUsers;
@@ -390,19 +426,55 @@ export default function WarehousesPage() {
                 <DialogHeader>
                     <DialogTitle>Manage Members for {selectedWarehouse?.name}</DialogTitle>
                     <DialogDescription>
-                        Add or remove members from this warehouse. Only global admins can add new members.
+                        Add or remove members from this warehouse. Only warehouse admins can manage members.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="py-4">
-                    <h4 className="text-sm font-medium mb-2">Current Members</h4>
-                    <div className="space-y-2">
-                        {selectedWarehouse && Object.entries(selectedWarehouse.members).map(([uid, role]) => (
-                            <div key={uid} className="flex items-center justify-between text-sm p-2 rounded-md bg-muted">
-                                <span>{userMap.get(uid) || `${uid.slice(0, 15)}...`}</span>
-                                <span className="text-muted-foreground">{role}</span>
-                            </div>
-                        ))}
+                <div className="py-4 space-y-4">
+                    <div>
+                      <h4 className="text-sm font-medium mb-2">Current Members</h4>
+                      <div className="space-y-2 max-h-48 overflow-y-auto">
+                          {selectedWarehouse && Object.entries(selectedWarehouse.members).map(([uid, role]) => (
+                              <div key={uid} className="flex items-center justify-between text-sm p-2 rounded-md bg-muted">
+                                  <span>{userMap.get(uid) || `${uid.slice(0, 15)}...`}</span>
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-muted-foreground capitalize">{role}</span>
+                                    {selectedWarehouse && isWarehouseAdmin(selectedWarehouse) && authUser?.uid !== uid && (
+                                       <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleRemoveMember(uid)}>
+                                          <Trash2 className="h-4 w-4 text-destructive" />
+                                       </Button>
+                                    )}
+                                  </div>
+                              </div>
+                          ))}
+                      </div>
                     </div>
+                    {selectedWarehouse && isWarehouseAdmin(selectedWarehouse) && (
+                      <div>
+                        <h4 className="text-sm font-medium mb-2 pt-4 border-t">Add New Member</h4>
+                        <div className="flex items-center gap-2">
+                          <Select value={selectedMemberId} onValueChange={setSelectedMemberId}>
+                            <SelectTrigger className="flex-1">
+                              <SelectValue placeholder="Select user to add" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {usersToAdd.length > 0 ? usersToAdd.map(user => (
+                                <SelectItem key={user.id} value={user.id}>{user.name || user.email}</SelectItem>
+                              )) : <SelectItem value="none" disabled>No users to add</SelectItem>}
+                            </SelectContent>
+                          </Select>
+                          <Select value={selectedRole} onValueChange={(value) => setSelectedRole(value as UserRole)}>
+                            <SelectTrigger className="w-[120px]">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="staff">Staff</SelectItem>
+                                <SelectItem value="admin">Admin</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <Button onClick={handleAddMember} disabled={!selectedMemberId}>Add</Button>
+                        </div>
+                      </div>
+                    )}
                 </div>
                  <DialogFooter>
                      <Button type="button" variant="secondary" onClick={() => setMembersDialogOpen(false)}>Close</Button>
