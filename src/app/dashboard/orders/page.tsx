@@ -170,48 +170,57 @@ export default function OrdersPage() {
   const handleFormSubmit = async (values: z.infer<typeof orderFormSchema>) => {
     if (!selectedWarehouseId) return;
 
-    const batch = writeBatch(firestore);
-
-    // 1. Create the new order document
-    const newOrderRef = doc(collection(firestore, 'warehouses', selectedWarehouseId, 'orders'));
-    const newOrderData = {
-      ...values,
-      warehouseId: selectedWarehouseId,
-      status: 'Pending' as OrderStatus,
-      createdAt: serverTimestamp(),
-    };
-    batch.set(newOrderRef, newOrderData);
-
-    // 2. Prepare to update inventory
-    // In a real app, this logic needs to be much more robust, likely using a transaction
-    // to read inventory first, check stock, and then update.
-    // For simplicity, we are just decrementing. This can lead to negative inventory.
-    for (const item of values.items) {
-      const inventoryQuery = query(
-        collection(firestore, 'warehouses', selectedWarehouseId, 'inventory'),
-        where('productId', '==', item.productId)
-      );
-        
-      // In a real-world scenario, you'd use a transaction to read and then write.
-      // Getting docs here is for demonstration and not atomic.
-      const inventorySnapshot = await getDocs(inventoryQuery);
-      if (!inventorySnapshot.empty) {
-        const inventoryDoc = inventorySnapshot.docs[0];
-        const currentQty = inventoryDoc.data().quantity;
-        if(currentQty >= item.quantity) {
-          const newQty = currentQty - item.quantity;
-          batch.update(inventoryDoc.ref, { quantity: newQty, lastUpdated: serverTimestamp() });
-        } else {
-            toast({ variant: 'destructive', title: 'Insufficient Stock', description: `Not enough stock for ${item.name}.` });
-            return; // Abort submission
-        }
-      } else {
-         toast({ variant: 'destructive', title: 'Inventory Not Found', description: `Inventory record for ${item.name} not found.` });
-         return; // Abort submission
-      }
-    }
-
     try {
+      const batch = writeBatch(firestore);
+
+      // 1. Create the new order document
+      const newOrderRef = doc(collection(firestore, 'warehouses', selectedWarehouseId, 'orders'));
+      const newOrderData = {
+        ...values,
+        warehouseId: selectedWarehouseId,
+        status: 'Pending' as OrderStatus,
+        createdAt: serverTimestamp(),
+      };
+      batch.set(newOrderRef, newOrderData);
+
+      // 2. Update inventory for each item
+      for (const item of values.items) {
+        const inventoryQuery = query(
+          collection(firestore, 'warehouses', selectedWarehouseId, 'inventory'),
+          where('productId', '==', item.productId)
+        );
+          
+        const inventorySnapshot = await getDocs(inventoryQuery);
+
+        if (!inventorySnapshot.empty) {
+          // Inventory record exists, update it
+          const inventoryDoc = inventorySnapshot.docs[0];
+          const currentQty = inventoryDoc.data().quantity;
+          if (currentQty >= item.quantity) {
+            const newQty = currentQty - item.quantity;
+            batch.update(inventoryDoc.ref, { quantity: newQty, lastUpdated: serverTimestamp() });
+          } else {
+              toast({ variant: 'destructive', title: 'Insufficient Stock', description: `Not enough stock for ${item.name}.` });
+              return; // Abort submission
+          }
+        } else {
+          // Inventory record does NOT exist, create it with a default stock
+          const newInventoryRef = doc(collection(firestore, 'warehouses', selectedWarehouseId, 'inventory'));
+          const defaultStock = 100;
+          if (defaultStock >= item.quantity) {
+              batch.set(newInventoryRef, {
+                  productId: item.productId,
+                  warehouseId: selectedWarehouseId,
+                  quantity: defaultStock - item.quantity,
+                  lastUpdated: serverTimestamp(),
+              });
+          } else {
+              toast({ variant: 'destructive', title: 'Insufficient Stock', description: `Not enough stock for ${item.name}.` });
+              return; // Abort submission
+          }
+        }
+      }
+
       await batch.commit();
       toast({ title: 'Order Created', description: `Order ${values.orderNumber} has been created.` });
       setFormOpen(false);
@@ -220,7 +229,7 @@ export default function OrdersPage() {
       toast({
         variant: 'destructive',
         title: 'Error',
-        description: 'Could not create order. Check stock levels.',
+        description: 'Could not create order. Please try again.',
       });
     }
   };

@@ -73,7 +73,7 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, PlusCircle, Edit, Trash2, Wand2 } from 'lucide-react';
+import { Loader2, PlusCircle, Edit, Trash2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const productFormSchema = z.object({
@@ -143,7 +143,6 @@ export default function ProductsPage() {
   const [isFormOpen, setFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isSeeding, setIsSeeding] = useState(false);
-  const [isFixing, setIsFixing] = useState(false);
 
   const userWarehousesQuery = useMemoFirebase(
     () =>
@@ -324,65 +323,6 @@ export default function ProductsPage() {
     }
   };
 
-  const handleFixInventory = async () => {
-    if (!selectedWarehouseId || !firestore || !products) {
-      toast({
-        variant: 'destructive',
-        title: 'Error',
-        description: 'Please select a warehouse with products first.',
-      });
-      return;
-    }
-
-    setIsFixing(true);
-
-    try {
-      const inventoryQueryRef = collection(firestore, 'warehouses', selectedWarehouseId, 'inventory');
-      const inventorySnapshot = await getDocs(inventoryQueryRef);
-      const inventoryProductIds = new Set(inventorySnapshot.docs.map(doc => doc.data().productId));
-      
-      const batch = writeBatch(firestore);
-      const inventoryCollectionRef = collection(firestore, 'warehouses', selectedWarehouseId, 'inventory');
-      let fixedCount = 0;
-
-      products.forEach(product => {
-        if (!inventoryProductIds.has(product.id)) {
-          const newInventoryRef = doc(inventoryCollectionRef);
-          batch.set(newInventoryRef, {
-              productId: product.id,
-              warehouseId: selectedWarehouseId,
-              quantity: 100, // Default starting quantity
-              lastUpdated: serverTimestamp(),
-          });
-          fixedCount++;
-        }
-      });
-
-      if (fixedCount > 0) {
-        await batch.commit();
-        toast({
-            title: 'Inventory Fixed!',
-            description: `${fixedCount} missing inventory records have been created with a default stock of 100.`,
-        });
-      } else {
-        toast({
-            title: 'All Good!',
-            description: 'No missing inventory records were found.',
-        });
-      }
-
-    } catch (error) {
-      console.error('Error fixing inventory:', error);
-      toast({
-          variant: 'destructive',
-          title: 'Error Fixing Inventory',
-          description: 'Could not fix inventory records. Check console for details.',
-      });
-    } finally {
-      setIsFixing(false);
-    }
-  };
-  
   const isLoading = isLoadingWarehouses || (selectedWarehouseId && isLoadingProducts);
 
   return (
@@ -407,10 +347,6 @@ export default function ProductsPage() {
                   </SelectContent>
                 </Select>
               )}
-              <Button onClick={handleFixInventory} variant="outline" disabled={!selectedWarehouseId || isFixing}>
-                {isFixing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2" />}
-                Fix Inventory
-              </Button>
               <Button onClick={() => openForm()} disabled={!selectedWarehouseId}>
                 <PlusCircle className="mr-2" /> Add Product
               </Button>
